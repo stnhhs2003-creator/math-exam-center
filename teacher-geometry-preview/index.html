@@ -260,4 +260,19 @@ async function geometryExportRegression(){
  check(png.bytes.length>8,'real PNG');return '6 DOCX package cases passed (not Word rendering)';
 }
 
+
+async function geometryValidationRegression(){
+ const q={q:'\u984c\u76ee',ans:'2',opts:['1','2','3','4'],why:'\u8a73\u89e3',written:false};
+ const cases=[['bad mode','Z',[q]],['empty','A',[]],['missing answer','A',[{...q,ans:undefined}]],['missing explanation','A',[{...q,why:undefined}]],['three options','A',[{...q,opts:['1','2','3']}]],['five options','A',[{...q,opts:['1','2','3','4','5']}]],['duplicate','A',[{...q,opts:['1','2','2','4']}]],['wrong key','A',[{...q,ans:'9'}]],['non-string option','A',[{...q,opts:['1','2',3,'4']}]]];
+ let passed=0;
+ for(const [name,k,list] of cases){
+  let rejected=false;
+  try{await buildGeometryWord(k,list,'Validation',()=>{throw Error('unexpected raster')})}
+  catch(e){if(!/試卷類型|題目資料|選項或正解/.test(e.message))throw e;rejected=true}
+  if(!rejected)throw Error('Accepted invalid input: '+name);
+  passed++;
+ }
+ return passed+' invalid input cases rejected';
+}
+
 </script></html>
