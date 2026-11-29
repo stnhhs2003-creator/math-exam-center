@@ -86,4 +86,10 @@ make=function(){let q=previousGeometryMake();if(/角/.test(q.q)&&/^\d+$/.test(q.
 const priorRenderFit=render;render=function(){priorRenderFit();if(!/^[AB]$/.test($('kind').value))return;let out=$('output');out.querySelectorAll('.paper').forEach(p=>{let wrap=document.createElement('div');wrap.className='paper-fit';p.before(wrap);wrap.append(p);});fitExam();};
 function fitExam(){if(!window.matchMedia('screen').matches)return;document.querySelectorAll('.paper-fit').forEach(w=>{let p=w.firstElementChild;p.style.transform='none';let scale=Math.min(1,w.clientWidth/p.offsetWidth);if(scale>0){p.style.transform='scale('+scale+')';w.style.height=(p.offsetHeight*scale)+'px';}});}
 window.addEventListener('resize',fitExam);
+
+const nineMake=make;
+make=function(){let q=nineMake();if(/圓心角|圓周角/.test(q.q)){q.fig=geoLine('<circle cx="100" cy="55" r="44"/><path d="M56 55L100 11L144 55 M56 55L100 55L144 55"/>'+lab(43,55,'A')+lab(148,55,'B')+lab(100,9,'C')+lab(100,69,'O'));/* diagram only for semicircle: other angles require parameterized geometry */let m=q.q.match(/(\d+)°/);if(m){let a=Number(m[1]);let central=/圓心角為/.test(q.q)?a:a*2;let t=central*Math.PI/360;let x=100-44*Math.sin(t),y=55+44*Math.cos(t),z=200-x;q.fig=geoLine('<circle cx="100" cy="55" r="44"/><path d="M'+x+' '+y+'L100 11L'+z+' '+y+' M'+x+' '+y+'L100 55L'+z+' '+y+'"/>'+lab(x-12,y+9,'A')+lab(z+4,y+9,'B')+lab(100,9,'C')+lab(104,52,'O'));}else delete q.fig;}
+else if(/對頂角/.test(q.q)){q.fig=geoLine('<path d="M30 15L170 95 M30 95L170 15"/>');}
+else if(/AB=AC/.test(q.q)){q.fig=geoLine('<path d="M100 10L30 90H170Z M62 47L70 54 M130 54L138 47"/>'+lab(96,9,'A')+lab(17,104,'B')+lab(174,104,'C'));}
+if(/圓心角|圓周角|對頂角|∠/.test(q.q)&&/^\d+$/.test(q.ans)){let a=+q.ans;q.opts=shuffle([...new Set([a,180-a,2*a,a/2,360-a,45,60,90,120])].filter(v=>v>0&&v<=360).slice(0,4).map(v=>v+'°'));q.ans=a+'°';}return q;};
 </script></html>
