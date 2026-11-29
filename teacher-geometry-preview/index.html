@@ -69,8 +69,8 @@ const geoSample=[
 {q:'如圖，兩三角形 ABC、DBC 共底 BC，且 A、D 到 BC 的高相同。若 △ABC 面積為 24，求 △DBC 面積。',ans:'24',opts:['24','12','48','36'],why:'同底等高的三角形面積相等。',fig:geoLine('<path d="M20 90H180 M20 90L55 15L180 90 M20 90L135 15L180 90"/><path d="M55 15H135" stroke-dasharray="4 3"/>'+lab(48,12,'A')+lab(130,12,'D')+lab(10,104,'B')+lab(183,104,'C'))}
 ];
 const oldRender=render;render=function(){oldRender();let k=$('kind').value;if(!/^[AB]D?$/.test(k))return;let list=k[0]==='A'?A:B;if(!list.some(q=>q.fig))return;let nodes=$('output').querySelectorAll('.q');nodes.forEach((el,i)=>{if(list[i]?.fig){let f=document.createElement('div');f.className='geo-figure';f.innerHTML=list[i].fig;el.append(f)}});};
-const geoBtn=document.createElement('button');geoBtn.textContent='幾何圖形段考版型｜6題驗收預覽';$('mainGenerate').before(geoBtn);geoBtn.onclick=()=>{A=geoSample.map((q,i)=>({...q,id:i+1,written:false}));B=shuffle(A.slice()).map(q=>({...q,opts:shuffle(q.opts)}));$('finalkind').value='A';go(4);$('kind').value='A';render();$('finishstatus').textContent='幾何驗收樣卷：6題，非完整段考。可切換A/B及列印；Word圖形尚未支援。';};
-const originalWord=$('wordfile').onclick;$('wordfile').onclick=()=>{if(A.some(q=>q.fig))return alert('幾何圖形 Word 嵌入尚未完成，暫不輸出缺圖文件。');originalWord();};
+const geoBtn=document.createElement('button');geoBtn.textContent='幾何圖形段考版型｜6題驗收預覽';$('mainGenerate').before(geoBtn);geoBtn.onclick=()=>{A=geoSample.map((q,i)=>({...q,id:i+1,written:false}));B=shuffle(A.slice()).map(q=>({...q,opts:shuffle(q.opts)}));$('finalkind').value='A';go(4);$('kind').value='A';render();$('finishstatus').textContent='幾何驗收樣卷：6題，非完整段考。可切換A/B、列印及測試 Word 圖形匯出；請確認下載及實際開檔。';};
+
 const originalGo=go;go=function(n){originalGo(n);geoBtn.hidden=step!==3;};go(0);
 
 const geoOriginalMake=make;
@@ -222,5 +222,36 @@ async function runGeometryExports(ks){
 }
 $("wordfile").onclick=()=>{if(!A.length)return alert("請先生成試卷");return runGeometryExports([$("finalkind").value]);};
 $("batchword").onclick=()=>{const ks=exportSelected();if(ks.length)return runGeometryExports(ks);};
+
+
+async function geometryExportRegression(){
+ const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+ const png=await geometryPNG(geoSample[0].fig);
+ const fixture={...geoSample[0],q:'\\(\\overline{AB}\\mathbin{//}\\overline{CD}\\)',why:'\\(\\frac{1}{2}\\)',id:1,written:false};
+ const other={...geoSample[1],id:2,written:false};
+ const a=[fixture,other],b=[{...other,opts:[...other.opts].reverse()},{...fixture,opts:[...fixture.opts].reverse()}];
+ async function unpack(blob){
+  const bytes=new Uint8Array(await blob.arrayBuffer()),v=new DataView(bytes.buffer),out=new Map();let i=0;
+  while(i+30<=bytes.length&&v.getUint32(i,true)===0x04034b50){
+   const n=v.getUint16(i+26,true),e=v.getUint16(i+28,true),size=v.getUint32(i+18,true),start=i+30+n+e;
+   check(start+size<=bytes.length,'ZIP bounds');const name=new TextDecoder().decode(bytes.slice(i+30,i+30+n));check(!out.has(name),'duplicate ZIP entry');out.set(name,bytes.slice(start,start+size));i=start+size;
+  }
+  check(v.getUint32(i,true)===0x02014b50,'ZIP central directory');return out;
+ }
+ const xml=(parts,name)=>{check(parts.has(name),'missing '+name);const d=new DOMParser().parseFromString(new TextDecoder().decode(parts.get(name)),'application/xml');check(!d.querySelector('parsererror'),'invalid XML '+name);return d};
+ const m='http://schemas.openxmlformats.org/officeDocument/2006/math',w='http://schemas.openxmlformats.org/wordprocessingml/2006/main',r='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ for(const [k,list] of [['A',a],['B',b],['AD',a],['BD',b],['AK',a],['BK',b]]){
+  const parts=await unpack(await buildGeometryWord(k,list,'Regression'));
+  const d=xml(parts,'word/document.xml');xml(parts,'[Content_Types].xml');xml(parts,'_rels/.rels');
+  const key=k.endsWith('K');
+  if(key){check(![...parts.keys()].some(n=>n.startsWith('word/media/')),'key contains images');check(d.documentElement.textContent.includes('1. '+ 'ABCD'[list[0].opts.indexOf(list[0].ans)]),'key mapping');continue;}
+  check(d.getElementsByTagNameNS(m,'bar').length===2,'native bars');check(d.documentElement.textContent.includes('//'),'parallel glyph');
+  const rel=xml(parts,'word/_rels/document.xml.rels'),blips=[...d.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main','blip')];
+  check(blips.length===2,'drawing count');
+  for(let i=0;i<2;i++){const id=blips[i].getAttributeNS(r,'embed'),entry=[...rel.documentElement.children].find(x=>x.getAttribute('Id')===id);check(entry,'image relationship');const actual=parts.get('word/'+entry.getAttribute('Target')),expected=(await geometryPNG(list[i].fig)).bytes;check(actual&&actual.length===expected.length&&actual.every((x,j)=>x===expected[j]),'image order');}
+  if(k.length===1){const sz=d.getElementsByTagNameNS(w,'pgSz')[0],cols=d.getElementsByTagNameNS(w,'cols')[0];check(sz.getAttributeNS(w,'w')==='16838'&&cols.getAttributeNS(w,'num')==='2','A3 columns');}
+ }
+ check(png.bytes.length>8,'real PNG');return '6 DOCX package cases passed (not Word rendering)';
+}
 
 </script></html>
