@@ -18,3 +18,6 @@
 
 ## 數學與幾何符號排版（優先）
 以結構化數學資料及 LaTeX 表達式為來源；網頁與 PDF 使用同一數學渲染規則，Word 轉原生 OMML，保留可編輯性。線段 \overline{AB} 必須完整覆蓋兩字母，直線 \overleftrightarrow{AB}、射線 \overrightarrow{AB}、弧 \overset{\frown}{AB}、三角形 \triangle ABC、平行四邊形 ▱ABCD、角 \angle ABC、平行 \parallel、垂直 \perp、全等 \cong、相似 \sim、角度 ^\circ、圓周率 \pi。區分線段物件與長度 AB。支援分數、根式、上下標、聯立方程式及巢狀公式。Word 上橫線使用 m:bar（上方），箭頭及弧使用適當 OMML accent 或等效結構；符號字型缺字需檢查。不得直接顯示未解析 LaTeX 或以底線代替線段。驗收包含題幹、選項、詳解、圖形標籤及 Word/PDF 實際開檔。第三方渲染器須先安全審查，尚未安裝或實作。
+
+## 教師指定平行符號（覆蓋前述顯示規格）
+平行關係的顯示統一使用向右傾斜的 //，不使用直立 ∥。LaTeX 顯示採 \\mathbin{//}，Word OMML 使用對應數學文字，網頁、PDF、題幹、選項、詳解與審題報告一致。保留平行關係的語意，不得將分數或網址的斜線誤轉。此為教師指定字形，尚待實作驗收。
