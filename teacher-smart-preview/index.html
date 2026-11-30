@@ -251,7 +251,25 @@ async function geometryExportRegression(){
    const n=v.getUint16(i+26,true),e=v.getUint16(i+28,true),size=v.getUint32(i+18,true),start=i+30+n+e;
    check(start+size<=bytes.length,'ZIP bounds');const name=new TextDecoder().decode(bytes.slice(i+30,i+30+n));check(!out.has(name),'duplicate ZIP entry');out.set(name,bytes.slice(start,start+size));i=start+size;
   }
-  check(v.getUint32(i,true)===0x02014b50,'ZIP central directory');return out;
+  check(i+22<=bytes.length&&v.getUint32(i,true)===0x02014b50,'ZIP central directory');
+  const centralStart=i,seen=new Set();
+  const crc32=a=>{let c=-1;for(const b of a){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^-1)>>>0};
+  while(i+46<=bytes.length&&v.getUint32(i,true)===0x02014b50){
+   const n=v.getUint16(i+28,true),e=v.getUint16(i+30,true),c=v.getUint16(i+32,true),off=v.getUint32(i+42,true);
+   check(i+46+n+e+c<=bytes.length&&off+30<=centralStart,'central bounds');
+   const name=new TextDecoder().decode(bytes.slice(i+46,i+46+n)),data=out.get(name);
+   check(data&&!seen.has(name),'central entry '+name);seen.add(name);
+   check(v.getUint32(off,true)===0x04034b50,'local offset');
+   const ln=v.getUint16(off+26,true);
+   check(new TextDecoder().decode(bytes.slice(off+30,off+30+ln))===name,'local name');
+   check(v.getUint32(i+20,true)===data.length&&v.getUint32(i+24,true)===data.length,'central size');
+   check(v.getUint32(i+16,true)===crc32(data)&&v.getUint32(off+14,true)===crc32(data),'CRC '+name);
+   i+=46+n+e+c;
+  }
+  check(i+22===bytes.length&&v.getUint32(i,true)===0x06054b50,'ZIP end record');
+  check(seen.size===out.size&&v.getUint16(i+8,true)===out.size&&v.getUint16(i+10,true)===out.size,'ZIP entry count');
+  check(v.getUint32(i+12,true)===i-centralStart&&v.getUint32(i+16,true)===centralStart,'ZIP directory size/offset');
+  return out;
  }
  const xml=(parts,name)=>{check(parts.has(name),'missing '+name);const d=new DOMParser().parseFromString(new TextDecoder().decode(parts.get(name)),'application/xml');check(!d.querySelector('parsererror'),'invalid XML '+name);return d};
  const m='http://schemas.openxmlformats.org/officeDocument/2006/math',w='http://schemas.openxmlformats.org/wordprocessingml/2006/main',r='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
