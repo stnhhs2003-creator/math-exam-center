@@ -1,0 +1,72 @@
+/* V0.8 isolated blueprint solver. No dependencies. Only reviewed standalone items. */
+function assembleBlueprint(bank, blueprint, limit=200000) {
+ const axes=['unit','type','difficulty'];
+ const fail=(reason,details={})=>({ok:false,reason,...details});
+ if(!Array.isArray(bank)||!Number.isSafeInteger(blueprint?.total)||blueprint.total<1||blueprint.total>100||!Number.isSafeInteger(limit)||limit<1)return fail('invalid-input');
+ const total=blueprint.total, quotas=axes.map(a=>new Map(Object.entries(blueprint[a]||{})));
+ if(quotas.some(m=>!m.size||[...m.values()].some(n=>!Number.isSafeInteger(n)||n<0)||[...m.values()].reduce((a,b)=>a+b,0)!==total))return fail('invalid-quotas');
+ const ids=new Set(), pool=[];
+ for(const q of bank){
+  if(q?.status!=='reviewed')continue;
+  if(!axes.every((a,i)=>quotas[i].has(String(q[a]))))continue;
+  if(typeof q.id!=='string'||!q.id.trim()||ids.has(q.id)||typeof q.familyId!=='string'||!q.familyId.trim()||typeof q.q!=='string'||!q.q.trim()||typeof q.why!=='string'||!q.why.trim()||typeof q.ans!=='string'||!q.ans.trim()||q.written||q.groupId||!Array.isArray(q.opts)||q.opts.length!==4||q.opts.some(x=>typeof x!=='string'||!x.trim())||new Set(q.opts.map(x=>x.trim())).size!==4||!q.opts.includes(q.ans))return fail('invalid-reviewed-item',{id:q.id});
+  ids.add(q.id);pool.push(q);
+ }
+ const used=new Set(), stems=new Set(), chosen=[];let visits=0, exhausted=false;
+ const stem=q=>q.q.normalize('NFKC').replace(/\s+/g,'').replace(/[0-9]+/g,'#');
+ const available=q=>!used.has(q.familyId)&&!stems.has(stem(q))&&axes.every((a,i)=>quotas[i].get(String(q[a]))>0);
+ const shortages=[];
+ for(let i=0;i<axes.length;i++)for(const [key,n] of quotas[i]){
+  const count=new Set(pool.filter(q=>String(q[axes[i]])===key&&available(q)).map(q=>q.familyId)).size;
+  if(count<n)shortages.push({axis:axes[i],key,required:n,available:count});
+ }
+ if(shortages.length)return fail('insufficient-bank',{shortages});
+ function search(){
+  if(chosen.length===total)return true;
+  if(++visits>limit){exhausted=true;return false;}
+  const candidates=pool.filter(available);
+  if(new Set(candidates.map(q=>q.familyId)).size<total-chosen.length)return false;
+  let best=null;
+  for(let i=0;i<axes.length;i++)for(const [key,n] of quotas[i]){
+   if(!n)continue;
+   const subset=candidates.filter(q=>String(q[axes[i]])===key);
+   const count=new Set(subset.map(q=>q.familyId)).size;
+   if(count<n)return false;
+   if(!best||count-n<best.slack)best={subset,slack:count-n};
+  }
+  for(const q of best.subset){
+   chosen.push(q);used.add(q.familyId);stems.add(stem(q));
+   axes.forEach((a,i)=>{const k=String(q[a]);quotas[i].set(k,quotas[i].get(k)-1)});
+   if(search())return true;
+   axes.forEach((a,i)=>{const k=String(q[a]);quotas[i].set(k,quotas[i].get(k)+1)});
+   chosen.pop();used.delete(q.familyId);stems.delete(stem(q));
+   if(exhausted)return false;
+  }
+  return false;
+ }
+ if(!search())return fail(exhausted?'search-limit':'incompatible-quotas',{visits});
+ const A=JSON.parse(JSON.stringify(chosen));
+ const B=JSON.parse(JSON.stringify(A)).reverse().map(q=>({...q,opts:[...q.opts.slice(1),q.opts[0]]}));
+ return {ok:true,A,B,keys:{A:A.map(q=>'ABCD'[q.opts.indexOf(q.ans)]),B:B.map(q=>'ABCD'[q.opts.indexOf(q.ans)])},visits};
+}
+function blueprintRegression(){
+ const q=(id,unit,type,difficulty,familyId=id)=>({id,unit,type,difficulty,familyId,status:'reviewed',q:'fixture '+id,ans:'yes',opts:['yes','no','maybe','never'],why:'fixture',fig:'fixture '+id});
+ const b={total:2,unit:{u:1,v:1},type:{x:1,y:1},difficulty:{easy:1,hard:1}};
+ const bank=[q('a','u','x','easy'),q('b','u','y','hard'),q('c','v','x','easy'),q('d','v','y','hard')];
+ let n=0;const check=x=>{if(!x)throw Error('regression '+(n+1));n++};
+ let r=assembleBlueprint(bank,b);check(r.ok&&r.A.length===2);
+ check(['unit','type','difficulty'].every(a=>new Set(r.A.map(q=>q[a])).size===2));
+ check(r.B.every((q,i)=>q.id===r.A[1-i].id&&q.fig===r.A[1-i].fig&&q.ans===r.A[1-i].ans&&q.why===r.A[1-i].why&&q.opts.join()!==r.A[1-i].opts.join()));
+ check(r.keys.A.join()==='A,A'&&r.keys.B.join()==='D,D');
+ check(bank.every(q=>q.opts[0]==='yes'));
+ check(assembleBlueprint(bank.slice(0,1),b).reason==='insufficient-bank');
+ check(!assembleBlueprint(bank.map(q=>({...q,familyId:'same'})),b).ok);
+ check(!assembleBlueprint(bank.map(q=>({...q,status:'draft'})),b).ok);
+ check(assembleBlueprint(bank,{...b,total:3}).reason==='invalid-quotas');
+ check(assembleBlueprint([...bank,bank[0]],b).reason==='invalid-reviewed-item');
+ check(assembleBlueprint(bank.map(q=>({...q,q:'數字 '+q.id.charCodeAt(0)})),b).reason==='incompatible-quotas');
+ check(assembleBlueprint(bank,b,1).reason==='search-limit');
+ check(assembleBlueprint([q('a','u','x','easy'),q('b','u','y','hard'),q('c','v','x','hard'),q('d','v','y','easy')],b).reason==='incompatible-quotas');
+ return n;
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={assembleBlueprint,blueprintRegression};
