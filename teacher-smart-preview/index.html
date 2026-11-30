@@ -233,7 +233,7 @@ $("batchword").onclick=()=>{const ks=exportSelected();if(ks.length)return runGeo
 async function geometryExportRegression(){
  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
  const png=await geometryPNG(geoSample[0].fig);
- const fixture={...geoSample[0],q:'\\(\\overline{AB}\\mathbin{//}\\overline{CD}\\)',why:'\\(\\frac{1}{2}\\)',id:1,written:false};
+ const fixture={...geoSample[0],q:'\\(\\overline{AB}\\mathbin{//}\\overline{CD}\\)',opts:['\\(\\overset{\\frown}{AB}\\)','\\(\\angle ABC\\)','\\(\\overrightarrow{AB}\\)','\\(\\overleftrightarrow{AB}\\)'],ans:'\\(\\overset{\\frown}{AB}\\)',why:'\\(\\frac{1}{2}\\)；\\(\\begin{cases}2x+y=7\\\\x-y=2\\end{cases}\\)',id:1,written:false};
  const other={...geoSample[1],id:2,written:false};
  const a=[fixture,other],b=[{...other,opts:[...other.opts].reverse()},{...fixture,opts:[...fixture.opts].reverse()}];
  async function unpack(blob){
@@ -250,8 +250,10 @@ async function geometryExportRegression(){
   const parts=await unpack(await buildGeometryWord(k,list,'Regression'));
   const d=xml(parts,'word/document.xml');xml(parts,'[Content_Types].xml');xml(parts,'_rels/.rels');
   const key=k.endsWith('K');
-  if(key){check(![...parts.keys()].some(n=>n.startsWith('word/media/')),'key contains images');check(d.documentElement.textContent.includes('1. '+ 'ABCD'[list[0].opts.indexOf(list[0].ans)]),'key mapping');continue;}
+  if(key){check(![...parts.keys()].some(n=>n.startsWith('word/media/')),'key contains images');for(let i=0;i<list.length;i++)check(d.documentElement.textContent.includes((i+1)+'. '+ 'ABCD'[list[i].opts.indexOf(list[i].ans)]),'key mapping '+i);continue;}
   check(d.getElementsByTagNameNS(m,'bar').length===2,'native bars');check(d.documentElement.textContent.includes('//'),'parallel glyph');
+  check(d.getElementsByTagNameNS(m,'acc').length===3,'native option accents');
+  if(k.endsWith('D')){check(d.getElementsByTagNameNS(m,'eqArr').length===1,'native explanation cases');check(d.getElementsByTagNameNS(m,'f').length>=1,'native explanation fraction');}
   const rel=xml(parts,'word/_rels/document.xml.rels'),blips=[...d.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main','blip')];
   check(blips.length===2,'drawing count');
   for(let i=0;i<2;i++){const id=blips[i].getAttributeNS(r,'embed'),entry=[...rel.documentElement.children].find(x=>x.getAttribute('Id')===id);check(entry,'image relationship');const actual=parts.get('word/'+entry.getAttribute('Target')),expected=(await geometryPNG(list[i].fig)).bytes;check(actual&&actual.length===expected.length&&actual.every((x,j)=>x===expected[j]),'image order');}
