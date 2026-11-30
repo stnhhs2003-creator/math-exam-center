@@ -282,4 +282,19 @@ function smartPlan(){let ids=[...document.querySelectorAll('#chapters input:chec
 $('smartMode').onchange=smartPlan;
 const smartGenerate=$('mainGenerate').onclick;$('mainGenerate').onclick=()=>{document.querySelectorAll('#types input[type=checkbox]').forEach(x=>x.checked=true);if(typeof typeboxes==='function')typeboxes().forEach(x=>x.checked=true);if(typeof counttypes==='function')counttypes();smartGenerate();};
 go(0);
+// Explicit diagnostics: no automatic downloads and no claim of Word rendering.
+const v080Diagnostics=document.createElement('details');
+v080Diagnostics.innerHTML='<summary>V0.8 匯出診斷（測試版）</summary><button type="button">執行 DOCX 封裝及防錯測試</button><pre role="status" style="white-space:pre-wrap">尚未執行</pre>';
+$('wordfile').parentElement.appendChild(v080Diagnostics);
+v080Diagnostics.querySelector('button').onclick=async function(){
+ const button=this,out=v080Diagnostics.querySelector('pre');button.disabled=true;
+ out.textContent='測試中，不會下載檔案…';
+ try{
+  const validation=await geometryValidationRegression();
+  out.textContent=validation;
+  const packaging=await geometryExportRegression();
+  out.textContent+='\n'+packaging+'\n仍須實際 Word 開檔與 PDF 頁數驗收。';
+ }catch(e){out.textContent+='\n測試失敗：'+e.message;}
+ finally{button.disabled=false;}
+};
 </script></html>
