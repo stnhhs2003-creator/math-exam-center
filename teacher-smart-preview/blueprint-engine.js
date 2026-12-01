@@ -89,6 +89,16 @@ function blueprintRegression(){
  check(assembleBlueprint(bank.map(q=>({...q,q:'數字 '+q.id.charCodeAt(0)})),b).reason==='incompatible-quotas');
  check(assembleBlueprint(bank,b,1).reason==='search-limit');
  check(assembleBlueprint([q('a','u','x','easy'),q('b','u','y','hard'),q('c','v','x','hard'),q('d','v','y','easy')],b).reason==='incompatible-quotas');
+ // Exhaustive size/seed matrix for the balanced exchange algorithm.
+ for(let size=1;size<=100;size++)for(let seed=0;seed<20;seed++){
+  const input=Array.from({length:size},(_,i)=>q('item-'+i,'u','x','easy'));
+  const before=JSON.stringify(input), f=buildBlueprintForms(input,seed);
+  const a=new Map(f.A.map(x=>[x.id,x]));
+  check(f.A.length===size&&f.B.length===size&&new Set(f.B.map(x=>x.id)).size===size);
+  check(f.B.every(x=>{const y=a.get(x.id);return y&&x.q===y.q&&x.fig===y.fig&&x.why===y.why&&x.ans===y.ans&&x.opts.indexOf(x.ans)!==y.opts.indexOf(y.ans)&&JSON.stringify([...x.opts].sort())===JSON.stringify([...y.opts].sort())}));
+  check([f.keys.A,f.keys.B].every(keys=>{const counts=[...'ABCD'].map(k=>keys.filter(x=>x===k).length);return Math.max(...counts)-Math.min(...counts)<=1}));
+  check(JSON.stringify(input)===before&&JSON.stringify(f)===JSON.stringify(buildBlueprintForms(input,seed)));
+ }
  return n;
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={assembleBlueprint,blueprintRegression,buildBlueprintForms};
