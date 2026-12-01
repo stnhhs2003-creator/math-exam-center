@@ -57,8 +57,18 @@ function buildBlueprintForms(chosen,seed=20260801){
  function place(q,p){const wrong=shuffle(q.opts.filter(o=>o!==q.ans));wrong.splice(p,0,q.ans);q.opts=wrong}
  A.forEach((q,i)=>{place(q,targets[i]);pos.set(q.id,targets[i])});
  let B=shuffle(clone(A));if(B.length>1&&B.every((q,i)=>q.id===A[i].id))B.push(B.shift());
+ // Permute assigned positions among items while preserving balanced counts.
+ const assigned=new Array(B.length);
+ // Start from a balanced derangement, then exchange positions only when both remain valid.
  const shift=1+Math.floor(next()*3);
- B.forEach(q=>place(q,(pos.get(q.id)+shift)%4));
+ B.forEach((q,i)=>assigned[i]=(pos.get(q.id)+shift)%4);
+ for(let k=0;k<B.length*12;k++){
+  const i=Math.floor(next()*B.length),j=Math.floor(next()*B.length);
+  if(assigned[j]!==pos.get(B[i].id)&&assigned[i]!==pos.get(B[j].id)){
+   [assigned[i],assigned[j]]=[assigned[j],assigned[i]];
+  }
+ }
+ B.forEach((q,i)=>place(q,assigned[i]));
  return {A,B,keys:{A:A.map(q=>'ABCD'[q.opts.indexOf(q.ans)]),B:B.map(q=>'ABCD'[q.opts.indexOf(q.ans)])}};
 }
 function blueprintRegression(){
