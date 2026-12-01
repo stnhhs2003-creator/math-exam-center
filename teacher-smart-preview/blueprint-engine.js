@@ -1,5 +1,5 @@
 /* V0.8 isolated blueprint solver. No dependencies. Only reviewed standalone items. */
-function assembleBlueprint(bank, blueprint, limit=200000) {
+function assembleBlueprint(bank, blueprint, limit=200000, seed=20260801) {
  const axes=['unit','type','difficulty'];
  const fail=(reason,details={})=>({ok:false,reason,...details});
  if(!Array.isArray(bank)||!Number.isSafeInteger(blueprint?.total)||blueprint.total<1||blueprint.total>100||!Number.isSafeInteger(limit)||limit<1)return fail('invalid-input');
@@ -45,9 +45,21 @@ function assembleBlueprint(bank, blueprint, limit=200000) {
   return false;
  }
  if(!search())return fail(exhausted?'search-limit':'incompatible-quotas',{visits});
- const A=JSON.parse(JSON.stringify(chosen));
- const B=JSON.parse(JSON.stringify(A)).reverse().map(q=>({...q,opts:[...q.opts.slice(1),q.opts[0]]}));
- return {ok:true,A,B,keys:{A:A.map(q=>'ABCD'[q.opts.indexOf(q.ans)]),B:B.map(q=>'ABCD'[q.opts.indexOf(q.ans)])},visits};
+ return {ok:true,...buildBlueprintForms(chosen,seed),visits};
+}
+function buildBlueprintForms(chosen,seed=20260801){
+ let s=seed>>>0;
+ const next=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};
+ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(next()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+ const clone=x=>JSON.parse(JSON.stringify(x));
+ const labels=shuffle([0,1,2,3]), targets=shuffle(chosen.map((_,i)=>labels[i%4]));
+ const A=clone(chosen), pos=new Map();
+ function place(q,p){const wrong=shuffle(q.opts.filter(o=>o!==q.ans));wrong.splice(p,0,q.ans);q.opts=wrong}
+ A.forEach((q,i)=>{place(q,targets[i]);pos.set(q.id,targets[i])});
+ let B=shuffle(clone(A));if(B.length>1&&B.every((q,i)=>q.id===A[i].id))B.push(B.shift());
+ const shift=1+Math.floor(next()*3);
+ B.forEach(q=>place(q,(pos.get(q.id)+shift)%4));
+ return {A,B,keys:{A:A.map(q=>'ABCD'[q.opts.indexOf(q.ans)]),B:B.map(q=>'ABCD'[q.opts.indexOf(q.ans)])}};
 }
 function blueprintRegression(){
  const q=(id,unit,type,difficulty,familyId=id)=>({id,unit,type,difficulty,familyId,status:'reviewed',q:'fixture '+id,ans:'yes',opts:['yes','no','maybe','never'],why:'fixture',fig:'fixture '+id});
@@ -56,8 +68,8 @@ function blueprintRegression(){
  let n=0;const check=x=>{if(!x)throw Error('regression '+(n+1));n++};
  let r=assembleBlueprint(bank,b);check(r.ok&&r.A.length===2);
  check(['unit','type','difficulty'].every(a=>new Set(r.A.map(q=>q[a])).size===2));
- check(r.B.every((q,i)=>q.id===r.A[1-i].id&&q.fig===r.A[1-i].fig&&q.ans===r.A[1-i].ans&&q.why===r.A[1-i].why&&q.opts.join()!==r.A[1-i].opts.join()));
- check(r.keys.A.join()==='A,A'&&r.keys.B.join()==='D,D');
+ check(r.B.every((q,i)=>q.id===r.A[1-i].id&&q.fig===r.A[1-i].fig&&q.ans===r.A[1-i].ans&&q.why===r.A[1-i].why&&q.opts.indexOf(q.ans)!==r.A[1-i].opts.indexOf(q.ans)));
+ check(new Set(r.keys.A).size===2&&new Set(r.keys.B).size===2);
  check(bank.every(q=>q.opts[0]==='yes'));
  check(assembleBlueprint(bank.slice(0,1),b).reason==='insufficient-bank');
  check(!assembleBlueprint(bank.map(q=>({...q,familyId:'same'})),b).ok);
@@ -69,4 +81,4 @@ function blueprintRegression(){
  check(assembleBlueprint([q('a','u','x','easy'),q('b','u','y','hard'),q('c','v','x','hard'),q('d','v','y','easy')],b).reason==='incompatible-quotas');
  return n;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={assembleBlueprint,blueprintRegression};
+if(typeof module!=='undefined'&&module.exports)module.exports={assembleBlueprint,blueprintRegression,buildBlueprintForms};
