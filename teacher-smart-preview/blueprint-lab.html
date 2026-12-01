@@ -1,28 +1,13 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V0.8 組卷引擎驗收台</title><style>body{font:16px system-ui;margin:24px auto;max-width:850px;padding:0 16px;color:#19334c}textarea{width:100%;box-sizing:border-box;min-height:150px}button,input{font:inherit;margin:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef3f8;padding:16px}</style><h1>V0.8 組卷引擎驗收台</h1><p>獨立測試工具，尚非正式命題介面。僅接受已審核獨立選擇題；候選題不會自動升級。</p><a href="./">返回原測試版</a><h2>命題藍圖 JSON</h2><textarea id="blueprint"></textarea><h2>題庫 JSON</h2><input id="file" type="file" accept=".json,application/json"><textarea id="bank" placeholder="貼上題庫陣列或含 questions 陣列的 JSON"></textarea><button id="pilot">載入既有候選題庫</button> <button id="run">驗證並組卷</button><pre id="status" role="status"></pre><pre id="output"></pre><script src="./blueprint-engine.js"></script><script>
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V0.8 組卷引擎驗收台</title><style>body{font:16px system-ui;margin:24px auto;max-width:850px;padding:0 16px;color:#19334c}textarea{width:100%;box-sizing:border-box;min-height:150px}button,input{font:inherit;margin:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef3f8;padding:16px}</style><h1>V0.8 組卷引擎驗收台</h1><p>獨立測試工具，尚非正式命題介面。僅接受已審核獨立選擇題；候選題不會自動升級。</p><a href="./">返回原測試版</a><h2>命題藍圖 JSON</h2><textarea id="blueprint"></textarea><h2>題庫 JSON</h2><input id="file" type="file" accept=".json,application/json"><textarea id="bank" placeholder="貼上題庫陣列或含 questions 陣列的 JSON"></textarea><button id="pilot">載入既有候選題庫</button> <label>重排種子 <input id="seed" type="number" min="0" max="4294967295" step="1" value="20260801"></label> <button id="run">驗證並組卷</button><pre id="status" role="status"></pre><pre id="output"></pre><script src="./blueprint-engine.js"></script><script>
 function describeBlueprintResult(result){
  if(result.ok)return `組卷成功：A卷 ${result.A.length} 題，B卷 ${result.B.length} 題。`;
  const labels={unit:"單元",type:"題型",difficulty:"難度"};
  if(result.reason==="insufficient-bank")return ["題庫不足，已停止組卷。",...result.shortages.map(s=>`${labels[s.axis]}／${s.key}：需要 ${s.required} 題，可用 ${s.available} 題`)].join("\n");
  return ({"invalid-input":"輸入資料不正確","invalid-quotas":"各類配額總和必須等於總題數","invalid-reviewed-item":"已審核題目格式不正確："+(result.id||""),"search-limit":"搜尋達上限，未產生試卷","incompatible-quotas":"配額互相衝突或題型重複，無法組卷"})[result.reason]||"組卷失敗";
 }
-function balanceForms(result){
- if(!result.ok)return result;
- const clone=x=>JSON.parse(JSON.stringify(x));
- const A=clone(result.A),B=clone(result.B);
- function place(q,target,shift){
-  const wrong=q.opts.filter(o=>o!==q.ans);
-  const rotated=wrong.slice(shift%3).concat(wrong.slice(0,shift%3));
-  rotated.splice(target,0,q.ans);q.opts=rotated;
- }
- A.forEach((q,i)=>place(q,i%4,i));
- const positions=new Map(A.map(q=>[q.id,q.opts.indexOf(q.ans)]));
- // Rotate all correct positions by one, preserving exact distribution and ensuring every item changes position.
- B.forEach((q,i)=>place(q,(positions.get(q.id)+1)%4,i+1));
- return {...result,A,B,keys:{A:A.map(q=>"ABCD"[q.opts.indexOf(q.ans)]),B:B.map(q=>"ABCD"[q.opts.indexOf(q.ans)])}};
-}
 const el=id=>document.getElementById(id);
 el("blueprint").value=JSON.stringify({total:25,unit:{"式子的運算":5,"一元一次方程式":10,"一元一次方程式應用問題":10},type:{"計算":5,"觀念":6,"應用":6,"圖表":3,"錯誤辨析":3,"綜合":2},difficulty:{"基礎":10,"進階":10,"挑戰":5}},null,2);
 el("file").onchange=async()=>{try{el("bank").value=await el("file").files[0].text()}catch(e){el("status").textContent="讀取失敗："+e.message}};
 el("pilot").onclick=async()=>{try{const r=await fetch("./bank/grade7-first-pilot-001.json");if(!r.ok)throw Error(r.status);el("bank").value=JSON.stringify(await r.json(),null,2);el("status").textContent="已載入候選素材，尚未審核。"}catch(e){el("status").textContent="載入失敗："+e.message}};
-el("run").onclick=()=>{el("output").textContent="";try{const raw=JSON.parse(el("bank").value),bank=Array.isArray(raw)?raw:raw.questions;const r=balanceForms(assembleBlueprint(bank,JSON.parse(el("blueprint").value)));el("status").textContent=describeBlueprintResult(r);if(r.ok)el("output").textContent=JSON.stringify(r,null,2)}catch(e){el("status").textContent="資料錯誤："+e.message}};
+el("run").onclick=()=>{el("output").textContent="";try{const raw=JSON.parse(el("bank").value),bank=Array.isArray(raw)?raw:raw.questions;const r=assembleBlueprint(bank,JSON.parse(el("blueprint").value),200000,Number(el("seed").value));el("status").textContent=describeBlueprintResult(r);if(r.ok)el("output").textContent=JSON.stringify(r,null,2)}catch(e){el("status").textContent="資料錯誤："+e.message}};
 </script></html>
