@@ -98,6 +98,10 @@ function blueprintRegression(){
   check(f.B.every(x=>{const y=a.get(x.id);return y&&x.q===y.q&&x.fig===y.fig&&x.why===y.why&&x.ans===y.ans&&x.opts.indexOf(x.ans)!==y.opts.indexOf(y.ans)&&JSON.stringify([...x.opts].sort())===JSON.stringify([...y.opts].sort())}));
   check([f.keys.A,f.keys.B].every(keys=>{const counts=[...'ABCD'].map(k=>keys.filter(x=>x===k).length);return Math.max(...counts)-Math.min(...counts)<=1}));
   check(JSON.stringify(input)===before&&JSON.stringify(f)===JSON.stringify(buildBlueprintForms(input,seed)));
+  check(['A','B'].every(form=>f.keys[form].length===size&&f[form].every((item,i)=>f.keys[form][i]==='ABCD'[item.opts.indexOf(item.ans)])));
+  check(size===1||f.B.some((item,i)=>item.id!==f.A[i].id));
+  check(['A','B'].every(form=>f[form].every(item=>item.opts.length===4&&new Set(item.opts).size===4)));
+
  }
  return n;
 }
