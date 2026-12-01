@@ -1,4 +1,4 @@
-/* V0.8 isolated blueprint solver. No dependencies. Only reviewed standalone items. */
+/* V0.8 isolated blueprint solver. No dependencies. Reviewed standalone items and written responses. */
 function assembleBlueprint(bank, blueprint, limit=200000, seed=20260801) {
  const axes=['unit','type','difficulty'];
  const fail=(reason,details={})=>({ok:false,reason,...details});
@@ -9,7 +9,7 @@ function assembleBlueprint(bank, blueprint, limit=200000, seed=20260801) {
  for(const q of bank){
   if(q?.status!=='reviewed')continue;
   if(!axes.every((a,i)=>quotas[i].has(String(q[a]))))continue;
-  if(typeof q.id!=='string'||!q.id.trim()||ids.has(q.id)||typeof q.familyId!=='string'||!q.familyId.trim()||typeof q.q!=='string'||!q.q.trim()||typeof q.why!=='string'||!q.why.trim()||typeof q.ans!=='string'||!q.ans.trim()||q.written||q.groupId||!validBlueprintOptions(q))return fail('invalid-reviewed-item',{id:q.id});
+  if(typeof q.id!=='string'||!q.id.trim()||ids.has(q.id)||typeof q.familyId!=='string'||!q.familyId.trim()||typeof q.q!=='string'||!q.q.trim()||typeof q.why!=='string'||!q.why.trim()||typeof q.ans!=='string'||!q.ans.trim()||q.groupId||!validBlueprintItem(q))return fail('invalid-reviewed-item',{id:q.id});
   ids.add(q.id);pool.push(q);
  }
  const used=new Set(), stems=new Set(), chosen=[];let visits=0, exhausted=false;
@@ -47,6 +47,10 @@ function assembleBlueprint(bank, blueprint, limit=200000, seed=20260801) {
  if(!search())return fail(exhausted?'search-limit':'incompatible-quotas',{visits});
  return {ok:true,...buildBlueprintForms(chosen,seed),visits};
 }
+function validBlueprintItem(q){
+ if(!q.written)return validBlueprintOptions(q);
+ return (!q.opts||Array.isArray(q.opts)&&q.opts.length===0)&&Number.isSafeInteger(q.points)&&q.points>0&&Array.isArray(q.rubric)&&q.rubric.length>0&&q.rubric.every(r=>r&&typeof r.criterion==='string'&&r.criterion.trim()&&Number.isSafeInteger(r.points)&&r.points>0)&&q.rubric.reduce((n,r)=>n+r.points,0)===q.points;
+}
 function optionId(o){return typeof o==='string'?o:o?.id}
 function validBlueprintOptions(q){
  if(!Array.isArray(q.opts)||q.opts.length!==4)return false;
@@ -59,24 +63,24 @@ function buildBlueprintForms(chosen,seed=20260801){
  const next=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};
  const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(next()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
  const clone=x=>JSON.parse(JSON.stringify(x));
- const labels=shuffle([0,1,2,3]), targets=shuffle(chosen.map((_,i)=>labels[i%4]));
+ const labels=shuffle([0,1,2,3]), targets=shuffle(chosen.filter(q=>!q.written).map((_,i)=>labels[i%4]));
  const A=clone(chosen), pos=new Map();
  function place(q,p){const correct=q.opts.find(o=>optionId(o)===q.ans);const wrong=shuffle(q.opts.filter(o=>optionId(o)!==q.ans));wrong.splice(p,0,correct);q.opts=wrong}
- A.forEach((q,i)=>{place(q,targets[i]);pos.set(q.id,targets[i])});
+ A.filter(q=>!q.written).forEach((q,i)=>{place(q,targets[i]);pos.set(q.id,targets[i])});
  let B=shuffle(clone(A));if(B.length>1&&B.every((q,i)=>q.id===A[i].id))B.push(B.shift());
  // Permute assigned positions among items while preserving balanced counts.
- const assigned=new Array(B.length);
+ const choices=B.filter(q=>!q.written), assigned=new Array(choices.length);
  // Start from a balanced derangement, then exchange positions only when both remain valid.
  const shift=1+Math.floor(next()*3);
- B.forEach((q,i)=>assigned[i]=(pos.get(q.id)+shift)%4);
- for(let k=0;k<B.length*12;k++){
-  const i=Math.floor(next()*B.length),j=Math.floor(next()*B.length);
-  if(assigned[j]!==pos.get(B[i].id)&&assigned[i]!==pos.get(B[j].id)){
+ choices.forEach((q,i)=>assigned[i]=(pos.get(q.id)+shift)%4);
+ for(let k=0;k<choices.length*12;k++){
+  const i=Math.floor(next()*choices.length),j=Math.floor(next()*choices.length);
+  if(assigned[j]!==pos.get(choices[i].id)&&assigned[i]!==pos.get(choices[j].id)){
    [assigned[i],assigned[j]]=[assigned[j],assigned[i]];
   }
  }
- B.forEach((q,i)=>place(q,assigned[i]));
- return {A,B,keys:{A:A.map(q=>'ABCD'[q.opts.findIndex(o=>optionId(o)===q.ans)]),B:B.map(q=>'ABCD'[q.opts.findIndex(o=>optionId(o)===q.ans)])}};
+ choices.forEach((q,i)=>place(q,assigned[i]));
+ return {A,B,keys:{A:A.map(q=>q.written?null:'ABCD'[q.opts.findIndex(o=>optionId(o)===q.ans)]),B:B.map(q=>q.written?null:'ABCD'[q.opts.findIndex(o=>optionId(o)===q.ans)])}};
 }
 function blueprintRegression(){
  const q=(id,unit,type,difficulty,familyId=id)=>({id,unit,type,difficulty,familyId,status:'reviewed',q:'fixture '+id,ans:'yes',opts:['yes','no','maybe','never'],why:'fixture',fig:'fixture '+id});
@@ -120,6 +124,16 @@ function blueprintRegression(){
   check(JSON.stringify(visual)===snapshot);
  }
  check(assembleBlueprint([{...visual,ans:'missing'}],vb).reason==='invalid-reviewed-item');
+ const written={...bank[0],id:'written',familyId:'written',q:'written fixture',written:true,opts:[],ans:'42',points:4,rubric:[{criterion:'列式',points:2},{criterion:'答案',points:2}]};
+ for(let seed=0;seed<20;seed++){
+  const f=assembleBlueprint([written,bank[3]],b,200000,seed);
+  check(f.ok);
+  check(['A','B'].every(k=>{const i=f[k].findIndex(q=>q.written);return i>=0&&f.keys[k][i]===null&&JSON.stringify(f[k][i])===JSON.stringify(written)}));
+  const only=assembleBlueprint([written],vb,200000,seed);
+  check(only.ok&&only.keys.A[0]===null&&only.keys.B[0]===null);
+ }
+ check(assembleBlueprint([{...written,points:5}],vb).reason==='invalid-reviewed-item');
+ check(assembleBlueprint([{...written,rubric:[]}],vb).reason==='invalid-reviewed-item');
  return n;
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={assembleBlueprint,blueprintRegression,buildBlueprintForms};
