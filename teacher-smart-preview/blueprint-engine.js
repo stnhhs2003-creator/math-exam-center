@@ -12,6 +12,9 @@ function assembleBlueprint(bank, blueprint, limit=200000, seed=20260801) {
   if(typeof q.id!=='string'||!q.id.trim()||ids.has(q.id)||typeof q.familyId!=='string'||!q.familyId.trim()||typeof q.q!=='string'||!q.q.trim()||typeof q.why!=='string'||!q.why.trim()||typeof q.ans!=='string'||!q.ans.trim()||q.groupId||!validBlueprintItem(q))return fail('invalid-reviewed-item',{id:q.id});
   ids.add(q.id);pool.push(q);
  }
+ // Seed candidate order before quota search, independently of form shuffling.
+ let candidateSeed=(seed>>>0)^0x9e3779b9;
+ for(let i=pool.length-1;i>0;i--){candidateSeed=(Math.imul(candidateSeed,1664525)+1013904223)>>>0;const j=Math.floor(candidateSeed/4294967296*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
  const used=new Set(), stems=new Set(), chosen=[];let visits=0, exhausted=false;
  const stem=q=>q.q.normalize('NFKC').replace(/\s+/g,'').replace(/[0-9]+/g,'#');
  const available=q=>!used.has(q.familyId)&&!stems.has(stem(q))&&axes.every((a,i)=>quotas[i].get(String(q[a]))>0);
@@ -134,6 +137,16 @@ function blueprintRegression(){
  }
  check(assembleBlueprint([{...written,points:5}],vb).reason==='invalid-reviewed-item');
  check(assembleBlueprint([{...written,rubric:[]}],vb).reason==='invalid-reviewed-item');
+ const diverse=Array.from({length:40},(_,i)=>q('template-'+String.fromCharCode(65+i),'u','x','easy'));
+ const quota={total:25,unit:{u:25},type:{x:25},difficulty:{easy:25}};
+ const signatures=new Set();
+ for(let seed=0;seed<20;seed++){
+  const a=assembleBlueprint(diverse,quota,200000,seed), b=assembleBlueprint(diverse,quota,200000,seed);
+  check(a.ok&&a.A.length===25&&new Set(a.A.map(x=>x.familyId)).size===25);
+  check(JSON.stringify(a)===JSON.stringify(b));
+  signatures.add(a.A.map(x=>x.id).sort().join('|'));
+ }
+ check(signatures.size>1);
  return n;
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={assembleBlueprint,blueprintRegression,buildBlueprintForms};
