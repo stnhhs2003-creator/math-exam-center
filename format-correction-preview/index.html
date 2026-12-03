@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星賢考卷格式校正 V0.2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f1;color:#172c25;font:1rem/1.6 system-ui,sans-serif}
+main{width:min(38rem,calc(100% - 2rem));margin:clamp(2rem,10vh,7rem) auto;background:white;padding:clamp(1.25rem,5vw,3rem);border:1px solid #d5dfd8;border-radius:16px}
+h1{font-size:clamp(1.5rem,5vw,2.2rem);line-height:1.2;margin:0}label{display:block;font-weight:650;margin-top:1.4rem}
+input,select,button{display:block;width:100%;font:inherit;padding:.65rem;margin:.4rem 0;border:1px solid #9bab9f;border-radius:7px;background:white;color:inherit}
+button{background:#20513e;color:white;font-weight:700;cursor:pointer;margin-top:1.5rem}button:disabled{opacity:.65}a{color:#20513e}output{display:block;min-height:1.6em;margin-top:.65rem}
+</style>
+<main>
+<h1>星賢考卷格式校正</h1>
+<p>V0.2 測試版 · 支援 20 MB 以內的單節 Word 文件。</p>
+<form id="form">
+<label for="file">原始考卷</label>
+<input id="file" required type="file" accept=".docx">
+<label for="mode">輸出版面</label>
+<select id="mode">
+<option value="A3-double">A3 直式雙欄（含分隔線）</option>
+<option value="A4-single">A4 直式單欄</option>
+<option value="A4-double">A4 直式雙欄（含分隔線）</option>
+</select>
+<button>校正並下載 Word</button>
+<output role="status" id="status"></output>
+</form>
+<a href="/sample.docx" download>下載原始測試考卷</a>
+</main>
+<script>
+const form = document.querySelector('#form');
+const status = document.querySelector('#status');
+const button = form.querySelector('button');
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const file = document.querySelector('#file').files[0];
+  const mode = document.querySelector('#mode').value;
+  button.disabled = true;
+  status.textContent = '正在校正…';
+  try {
+    if (file.size > 20 * 1024 * 1024) throw new Error('檔案超過 20 MB。');
+    const response = await fetch('/correct/' + mode, {
+      method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file
+    });
+    if (!response.ok) throw new Error(await response.text());
+    const url = URL.createObjectURL(await response.blob());
+    const download = document.createElement('a');
+    download.href = url;
+    download.download = file.name.replace(/\.docx$/i, '') + '-' + mode + '-v02.docx';
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    status.textContent = '已產生校正後的 Word 文件。';
+  } catch (error) {
+    status.textContent = '校正失敗。' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</html>

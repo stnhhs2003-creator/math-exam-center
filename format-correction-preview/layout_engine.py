@@ -5,6 +5,58 @@ from docx_preflight import inspect_docx
 W="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 M="http://schemas.openxmlformats.org/officeDocument/2006/math"
 MODES={"A3-double":(16838,23811,2),"A4-single":(11906,16838,1),"A4-double":(11906,16838,2)}
+def child(parent, name):
+    return next((n for n in parent.childNodes
+                 if n.namespaceURI == W and n.localName == name), None)
+
+
+def format_paragraph(doc, paragraph):
+    # Leave text boxes and independently laid-out tables to their own styles.
+    if paragraph.parentNode.localName != "body":
+        return
+    text = "".join(node.firstChild.data for node in paragraph.getElementsByTagNameNS(W, "t")
+                   if node.firstChild is not None).lstrip()
+    if not text:
+        return
+    properties = child(paragraph, "pPr")
+    if properties is None:
+        properties = doc.createElementNS(W, "w:pPr")
+        properties.setAttribute("xmlns:w", W)
+        paragraph.insertBefore(properties, paragraph.firstChild)
+
+    order = ("pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr "
+             "suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap "
+             "overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid "
+             "spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection "
+             "textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange").split()
+
+    def set_property(name, attrs):
+        node = child(properties, name)
+        if node is None:
+            node = doc.createElementNS(W, "w:" + name)
+            node.setAttribute("xmlns:w", W)
+            following = next((n for n in properties.childNodes
+                              if n.namespaceURI == W and n.localName in order
+                              and order.index(n.localName) > order.index(name)), None)
+            properties.insertBefore(node, following)
+        for attr in list(node.attributes.values()):
+            if attr.namespaceURI == W:
+                node.removeAttributeNode(attr)
+        node.setAttribute("xmlns:w", W)
+        for key, value in attrs.items():
+            node.setAttributeNS(W, "w:" + key, str(value))
+
+    question = re.match(r"^(?:[（(][　 ]*[）)]\s*)?[0-9０-９]{1,3}[.．、)）]", text)
+    option = re.match(r"^(?:[（(][A-DＡ-Ｄa-dａ-ｄ][）)]|[A-DＡ-Ｄa-dａ-ｄ][.．、)）])", text)
+    after = 40 if option else 80
+    set_property("spacing", {"before": 0, "after": after, "line": 276, "lineRule": "auto"})
+    if child(properties, "numPr") is None:
+        if question:
+            set_property("ind", {"left": 420, "hanging": 420})
+        elif option:
+            set_property("ind", {"left": 720, "hanging": 300})
+
+
 def correct(data, mode):
     inspect_docx(data)
     width,height,cols=MODES[mode]
@@ -35,6 +87,8 @@ def correct(data, mode):
         set_node("pgSz",{"w":width,"h":height,"orient":"portrait"})
         set_node("pgMar",{"top":850,"bottom":850,"left":850,"right":850,"header":400,"footer":400,"gutter":0})
         set_node("cols",{"num":cols,"space":420,"sep":int(cols==2),"equalWidth":1})
+        for paragraph in bodies[0].getElementsByTagNameNS(W, "p"):
+            format_paragraph(doc, paragraph)
         # Reject oversized drawings rather than resizing or clipping.
         limit=(width-1700-(cols-1)*420)//cols*635
         for e in doc.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing","extent"):
@@ -46,3 +100,4 @@ def correct(data, mode):
     result=out.getvalue()
     inspect_docx(result)
     return result
+
