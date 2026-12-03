@@ -234,9 +234,13 @@ function estimateQuestionHeight(q){
  return h;
 }
 function planExamColumns(list,capacity=18500){
- const columns=[[]],loads=[0];let overflow=false;
- for(let i=0;i<list.length;i++){let h=estimateQuestionHeight(list[i]);let j=columns.length-1;if(loads[j]&&loads[j]+h>capacity){columns.push([]);loads.push(0);j++;}columns[j].push(i);loads[j]+=h;if(h>capacity)overflow=true;}
- return {columns,loads,overflow:overflow||columns.length>4};
+ const heights=list.map(estimateQuestionHeight),n=heights.length;
+ if(!n)return {columns:[[]],loads:[0],overflow:false};
+ const prefix=[0];for(const h of heights)prefix.push(prefix[prefix.length-1]+h);
+ const count=Math.min(4,n),dp=Array.from({length:count+1},()=>Array(n+1).fill(Infinity)),prev=Array.from({length:count+1},()=>Array(n+1).fill(-1));dp[0][0]=0;
+ for(let k=1;k<=count;k++)for(let i=k;i<=n;i++)for(let j=k-1;j<i;j++){const cost=Math.max(dp[k-1][j],prefix[i]-prefix[j]);if(cost<dp[k][i]){dp[k][i]=cost;prev[k][i]=j;}}
+ const columns=[],loads=[];let i=n;for(let k=count;k>0;k--){const j=prev[k][i];columns.unshift(Array.from({length:i-j},(_,x)=>j+x));loads.unshift(prefix[i]-prefix[j]);i=j;}
+ return {columns,loads,overflow:dp[count][n]>capacity};
 }
 function layoutEstimateRegression(){
  const q={q:'短題',opts:['1','2','3','4']},long={...q,q:'長'.repeat(200)},fig={...q,fig:'<svg viewBox="0 0 200 100"></svg>'};
@@ -247,7 +251,8 @@ function layoutEstimateRegression(){
  check(planExamColumns([long],100).overflow);
  check(planExamColumns(Array(5).fill(q),estimateQuestionHeight(q)).overflow);
  check(!planExamColumns([q,q]).overflow);
- return '6 layout estimate tests passed';
+ const balanced=planExamColumns(Array(25).fill(q));check(balanced.columns.length===4);check(Math.max(...balanced.columns.map(c=>c.length))-Math.min(...balanced.columns.map(c=>c.length))<=1);check(balanced.columns.flat().length===25);
+ return '9 layout estimate tests passed';
 }
 
 async function buildGeometryWord(k,list,title,raster=geometryPNG){
